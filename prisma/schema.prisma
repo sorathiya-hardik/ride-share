@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RideStatus {
+  OPEN
+  FULL
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum RequestStatus {
+  PENDING
+  COUNTER_OFFERED
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  HELD
+  SETTLED
+  REFUNDED
+}
+
+enum TransactionType {
+  HOLD
+  RELEASE
+  REFUND
+  TOPUP
+}
+
+enum NotificationType {
+  JOIN_REQUEST
+  REQUEST_ACCEPTED
+  REQUEST_DECLINED
+  COUNTER_OFFER
+  COUNTER_ACCEPTED
+  COUNTER_REJECTED
+  RIDE_STATUS_CHANGED
+}
+
+enum MessageType {
+  TEXT
+  SYSTEM
+  COUNTER_OFFER
+  ACCEPT_OFFER
+  REJECT_OFFER
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  mobile        String   @unique
+  email         String?  @unique
+  passwordHash  String
+  walletBalance Decimal  @default(0) @db.Decimal(10, 2)
+  createdAt     DateTime @default(now())
+
+  rides               Ride[]             @relation("CreatorRides")
+  joinRequests        JoinRequest[]      @relation("PassengerRequests")
+  bookings            Booking[]          @relation("PassengerBookings")
+  walletTransactions  WalletTransaction[]
+  notifications       Notification[]
+  sentMessages        ChatMessage[]      @relation("SentMessages")
+  receivedMessages    ChatMessage[]      @relation("ReceivedMessages")
+}
+
+model Ride {
+  id             String     @id @default(cuid())
+  creatorId      String
+  origin         String
+  destination    String
+  departAt       DateTime
+  totalSeats     Int
+  availableSeats Int
+  pricePerSeat   Decimal    @db.Decimal(10, 2)
+  status         RideStatus @default(OPEN)
+  createdAt      DateTime   @default(now())
+
+  creator           User               @relation("CreatorRides", fields: [creatorId], references: [id])
+  joinRequests      JoinRequest[]
+  bookings          Booking[]
+  walletTransactions WalletTransaction[] @relation("RideTransactions")
+}
+
+model JoinRequest {
+  id            String        @id @default(cuid())
+  passengerId   String
+  rideId        String
+  offeredPrice  Decimal       @db.Decimal(10, 2)
+  counterPrice  Decimal?      @db.Decimal(10, 2)
+  status        RequestStatus @default(PENDING)
+  lastMessageAt DateTime?
+  createdAt     DateTime      @default(now())
+
+  passenger    User                @relation("PassengerRequests", fields: [passengerId], references: [id])
+  ride         Ride                @relation(fields: [rideId], references: [id])
+  booking      Booking?
+  chatMessages ChatMessage[]
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  passengerId   String
+  rideId        String
+  joinRequestId String        @unique
+  agreedPrice   Decimal       @db.Decimal(10, 2)
+  platformFee   Decimal       @db.Decimal(10, 2)
+  paymentStatus PaymentStatus @default(HELD)
+  seatCount     Int           @default(1)
+  createdAt     DateTime      @default(now())
+
+  passenger          User                @relation("PassengerBookings", fields: [passengerId], references: [id])
+  ride               Ride                @relation(fields: [rideId], references: [id])
+  joinRequest        JoinRequest         @relation(fields: [joinRequestId], references: [id])
+  walletTransactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id        String          @id @default(cuid())
+  userId    String
+  amount    Decimal         @db.Decimal(10, 2)
+  type      TransactionType
+  bookingId String?
+  rideId    String?
+  createdAt DateTime        @default(now())
+
+  user    User     @relation(fields: [userId], references: [id])
+  booking Booking? @relation(fields: [bookingId], references: [id])
+  ride    Ride?    @relation("RideTransactions", fields: [rideId], references: [id])
+}
+
+model Notification {
+  id               String           @id @default(cuid())
+  userId           String
+  type             NotificationType
+  message          String
+  isRead           Boolean          @default(false)
+  relatedRideId    String?
+  relatedRequestId String?
+  createdAt        DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model ChatMessage {
+  id            String      @id @default(cuid())
+  joinRequestId String
+  senderId      String
+  recipientId   String
+  content       String      @db.Text
+  messageType   MessageType @default(TEXT)
+  metadata      Json?
+  isDeleted     Boolean     @default(false)
+  deletedAt     DateTime?
+  isRead        Boolean     @default(false)
+  readAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  joinRequest JoinRequest @relation(fields: [joinRequestId], references: [id], onDelete: Cascade)
+  sender      User        @relation("SentMessages", fields: [senderId], references: [id])
+  recipient   User        @relation("ReceivedMessages", fields: [recipientId], references: [id])
+
+  @@index([joinRequestId, createdAt])
+  @@index([senderId])
+  @@index([recipientId, isRead])
+  @@index([joinRequestId, isDeleted])
+}

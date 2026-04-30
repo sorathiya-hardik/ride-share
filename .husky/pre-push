@@ -1,0 +1,25 @@
+# pre-push: full type-check and lint (warnings treated as errors) on entire codebase.
+echo "Running pre-push checks..."
+
+npx tsc --noEmit
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "Push blocked: TypeScript errors found. Fix them before pushing."
+  exit 1
+fi
+
+npx eslint . --max-warnings 0
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "Push blocked: ESLint errors or warnings found. Fix them before pushing."
+  exit 1
+fi
+
+npx prettier --check .
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "Push blocked: Code is not formatted. Run: npm run format"
+  exit 1
+fi
+
+echo "All pre-push checks passed."

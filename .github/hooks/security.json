@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "name": "log-session-start",
+        "description": "Log when agent session starts",
+        "action": {
+          "type": "log",
+          "destination": "logs/agent-sessions.log",
+          "message": "[SESSION START] {{timestamp}} | user={{user}} | session={{sessionId}}"
+        }
+      }
+    ],
+
+    "preToolUse": [
+      {
+        "name": "log-tool-usage",
+        "description": "Log all tool executions",
+        "action": {
+          "type": "log",
+          "destination": "logs/tool-usage.log",
+          "message": "[TOOL] {{timestamp}} | tool={{tool}} | input={{input}}"
+        }
+      },
+
+      {
+        "name": "block-dangerous-commands",
+        "description": "Prevent execution of unsafe shell commands",
+        "conditions": {
+          "tool": "shell"
+        },
+        "rules": ["rm -rf /", "rm -rf *", "sudo", "chmod 777", "mkfs", ":(){ :|:& };:"],
+        "action": {
+          "type": "deny",
+          "reason": "Blocked dangerous shell command"
+        }
+      },
+
+      {
+        "name": "protect-sensitive-files",
+        "description": "Prevent access to sensitive files",
+        "conditions": {
+          "tool": "file"
+        },
+        "rules": [".env", ".env.*", "secrets.json", "config/production.json", "id_rsa", "*.pem"],
+        "action": {
+          "type": "deny",
+          "reason": "Access to sensitive files is restricted"
+        }
+      },
+
+      {
+        "name": "detect-secrets",
+        "description": "Block potential secret exposure",
+        "patterns": [
+          "AKIA[0-9A-Z]{16}",
+          "AIza[0-9A-Za-z\\-_]{35}",
+          "Bearer\\s+[A-Za-z0-9\\-\\._~\\+\\/]+=*",
+          "api[_-]?key\\s*=\\s*['\\\"][A-Za-z0-9]{16,}['\\\"]",
+          "secret\\s*=\\s*['\\\"][^'\\\"]+['\\\"]"
+        ],
+        "action": {
+          "type": "deny",
+          "reason": "Potential secret detected in input"
+        }
+      },
+
+      {
+        "name": "restrict-external-requests",
+        "description": "Restrict unknown external API calls",
+        "conditions": {
+          "tool": "http"
+        },
+        "allowList": ["api.github.com", "localhost", "127.0.0.1"],
+        "action": {
+          "type": "deny",
+          "reason": "External requests are restricted"
+        }
+      }
+    ],
+
+    "postToolUse": [
+      {
+        "name": "log-tool-result",
+        "description": "Log tool execution results",
+        "action": {
+          "type": "log",
+          "destination": "logs/tool-results.log",
+          "message": "[RESULT] {{timestamp}} | tool={{tool}} | status={{status}}"
+        }
+      }
+    ],
+
+    "agentStop": [
+      {
+        "name": "log-session-end",
+        "description": "Log when agent session ends",
+        "action": {
+          "type": "log",
+          "destination": "logs/agent-sessions.log",
+          "message": "[SESSION END] {{timestamp}} | session={{sessionId}}"
+        }
+      }
+    ]
+  }
+}

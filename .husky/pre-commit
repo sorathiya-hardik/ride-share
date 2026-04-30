@@ -1,0 +1,2 @@
+# Pre-commit: lint-staged runs ESLint (errors + warnings blocked) and Prettier on staged files.
+npx lint-staged

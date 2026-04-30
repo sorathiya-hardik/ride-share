@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "banani": {
+      "type": "sse",
+      "url": "https://app.banani.co/api/mcp/mcp",
+      "headers": {
+        "Authorization": "${env:BANANA_MCP_TOKEN}"
+      }
+    }
+  }
+}

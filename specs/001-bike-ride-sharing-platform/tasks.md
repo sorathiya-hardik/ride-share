@@ -1,225 +1,291 @@
 ---
-description: "Task list for Bike Ride-Sharing Platform implementation"
+description: "Task list for bike ride-sharing platform implementation"
 ---
 
 # Tasks: Bike Ride-Sharing Platform
 
-**Feature Branch**: `001-bike-ride-sharing-platform`  
-**Input**: `specs/001-bike-ride-sharing-platform/spec.md` + implementation plan  
-**Created**: 2026-03-30  
+**Feature**: 001-bike-ride-sharing-platform  
+**Branch**: `001-bike-ride-sharing-platform`  
+**Input**: Design documents from `/specs/001-bike-ride-sharing-platform/`  
+**Prerequisites**: plan.md ✅, spec.md ✅, research.md ✅, data-model.md ✅, contracts/ ✅
 
-**Tech stack**: Next.js 16 App Router · shadcn/ui · Tailwind v4 · Zustand · NextAuth v5 · Prisma · PostgreSQL · Socket.io · @react-pdf/renderer · Zod · TypeScript
+**Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
-**Organization**: Tasks are grouped by user story for independent implementation and testing.  
-**[P]** = can run in parallel (different files, no dependencies on incomplete tasks)  
-**[USn]** = belongs to User Story n  
+## Format: `- [ ] [ID] [P] [Story] Description with file path`
 
----
-
-## Phase 1: Setup & Tooling
-
-**Purpose**: Install all dependencies and configure the project scaffold so every subsequent phase has a working baseline.
-
-- [ ] T001 Install all production dependencies in one pass: `next-auth@beta zustand prisma @prisma/client socket.io socket.io-client @react-pdf/renderer zod jose bcryptjs tsx` in [package.json](../../package.json)
-- [ ] T002 Install all dev dependencies: `@types/bcryptjs @types/socket.io-client` in [package.json](../../package.json)
-- [ ] T003 Initialise shadcn/ui with `npx shadcn@latest init` (CSS variable mode, Tailwind v4 compatible) — generates [components.json](../../components.json) and updates [app/globals.css](../../app/globals.css)
-- [ ] T004 [P] Add shadcn components: `button input label card badge dialog tabs separator avatar dropdown-menu form select sonner` via `npx shadcn@latest add <component>`
-- [ ] T005 [P] Update [app/globals.css](../../app/globals.css) — replace Geist-font theme with shadcn CSS variable conventions, keep spec colour tokens (#2563EB primary, #10B981 success, #F59E0B warning, #EF4444 error, #F9FAFB bg, #111827 text)
-- [ ] T006 [P] Update [app/layout.tsx](../../app/layout.tsx) — switch to Inter font from `next/font/google`, add `<Toaster>` (sonner), set metadata title "RideShare – Bike Ride Sharing"
-- [ ] T007 [P] Create [.env](../../.env) at repo root with `DATABASE_URL`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL=http://localhost:3000`, `NEXT_PUBLIC_SOCKET_URL=http://localhost:3000`
-- [ ] T008 [P] Create [.env.example](../../.env.example) with all variable names (values redacted) for team reference
-- [ ] T009 Update [.gitignore](../../.gitignore) to include `.env` and ensure `.env.example` is tracked
-- [ ] T010 Create custom server file [server.ts](../../server.ts) at root — `http.createServer()` wrapping Next.js `app.getRequestHandler()`, attach Socket.io, store instance on `global.io`, listen on `PORT || 3000`
-- [ ] T011 Create [global.d.ts](../../global.d.ts) at root — declare `global.io: import('socket.io').Server` to type the global Socket.io instance
-- [ ] T012 Update [package.json](../../package.json) scripts: `"dev": "tsx server.ts"`, `"build": "next build"`, `"start": "node dist/server.js"`
-- [ ] T013 Verify `npm run dev` starts without errors at this stage
+- **[P]**: Can run in parallel (different files, no dependencies)
+- **[Story]**: Which user story this task belongs to (e.g., US1, US2, US3)
+- Include exact file paths in descriptions
 
 ---
 
-## Phase 2: Foundational Infrastructure
+## Phase 1: Setup (Project Initialization)
 
-**Purpose**: Database schema, auth, middleware, utilities, and shared client primitives that MUST be complete before any user story can be implemented.
+**Purpose**: Verify project structure and environment setup
 
-**⚠️ CRITICAL**: No user story work can begin until this entire phase is complete.
+**Status**: ✅ MOSTLY COMPLETE (project already initialized)
 
-### Database
-
-- [ ] T014 Create [prisma/schema.prisma](../../prisma/schema.prisma) with datasource (PostgreSQL) and generator block
-- [ ] T015 [P] Add `User` model to [prisma/schema.prisma](../../prisma/schema.prisma): id (cuid), name, mobile (unique), email (unique, optional), passwordHash, walletBalance (Decimal default 0), createdAt
-- [ ] T016 [P] Add `Ride` model to [prisma/schema.prisma](../../prisma/schema.prisma): id, creatorId→User, origin, destination, departAt (DateTime), totalSeats (Int), availableSeats (Int), pricePerSeat (Decimal), status (enum: OPEN/FULL/IN_PROGRESS/COMPLETED/CANCELLED), createdAt
-- [ ] T017 [P] Add `JoinRequest` model to [prisma/schema.prisma](../../prisma/schema.prisma): id, passengerId→User, rideId→Ride, offeredPrice (Decimal), status (enum: PENDING/COUNTER_OFFERED/ACCEPTED/DECLINED/CANCELLED), counterPrice (Decimal?), createdAt
-- [ ] T018 [P] Add `Booking` model to [prisma/schema.prisma](../../prisma/schema.prisma): id, passengerId→User, rideId→Ride, joinRequestId→JoinRequest (unique), agreedPrice (Decimal), platformFee (Decimal), paymentStatus (enum: HELD/SETTLED/REFUNDED), createdAt
-- [ ] T019 [P] Add `WalletTransaction` model to [prisma/schema.prisma](../../prisma/schema.prisma): id, userId→User, amount (Decimal), type (enum: HOLD/RELEASE/REFUND/TOPUP), bookingId? → Booking, rideId? → Ride, createdAt
-- [ ] T020 Run `npx prisma generate` and `npx prisma db push` to apply schema
-- [ ] T021 Create [lib/db.ts](../../lib/db.ts) — Prisma singleton client (prevents multiple instances in dev hot-reload)
-
-### Authentication
-
-- [ ] T022 Create [auth.ts](../../auth.ts) at root — NextAuth v5 config: credentials provider (mobile-or-email + password), bcrypt password verify, JWT strategy, session callback maps `user.id`
-- [ ] T023 Create [app/api/auth/[...nextauth]/route.ts](../../app/api/auth/[...nextauth]/route.ts) — export `{ handlers: { GET, POST } }` from `auth.ts`
-- [ ] T024 Create [lib/session.ts](../../lib/session.ts) — `verifySession()` wrapped in React `cache()`, reads session from NextAuth, throws `redirect('/sign-in')` if unauthenticated
-- [ ] T025 Create [proxy.ts](../../proxy.ts) at root (Next.js 16 middleware) — protect `/dashboard`, `/create-ride`, `/find-ride`, `/ride-requests`, `/wallet`, `/ride-history`; redirect unauthenticated → `/sign-in`; allow unauthenticated on `/find-ride` for browse-only
-
-### Utilities & Stores
-
-- [ ] T026 [P] Create [lib/platformFee.ts](../../lib/platformFee.ts) — pure function `getPlatformFee(price: number): number` implementing: `<100→1`, `100–199→2`, `200–299→3`, `≥300→4`
-- [ ] T027 [P] Create [store/useAuthStore.ts](../../store/useAuthStore.ts) — Zustand store: `{ user, walletBalance, setUser, clearUser }`
-- [ ] T028 [P] Create [store/useRideStore.ts](../../store/useRideStore.ts) — Zustand store: `{ rides, activeRide, filters, setRides, setFilters }`
-- [ ] T029 [P] Create [store/useNotificationStore.ts](../../store/useNotificationStore.ts) — Zustand store: `{ notifications[], addNotification, markRead, clearAll }`
-- [ ] T030 [P] Create [lib/socket.ts](../../lib/socket.ts) — client-side Socket.io singleton: `io(process.env.NEXT_PUBLIC_SOCKET_URL)` with lazy init
-- [ ] T031 [P] Create [hooks/useSocket.ts](../../hooks/useSocket.ts) — `useEffect` hook: connect on auth, join user room (`join-user-room`), listen for `ride-request-new`, `request-updated`, `ride-status-changed` events, push to Zustand notification store
-
-### Shared Components
-
-- [ ] T032 [P] Create [components/icons.tsx](../../components/icons.tsx) — SVG icon set (HomeIcon, PlusCircleIcon, SearchIcon, ClockIcon, WalletIcon, LogOutIcon, BikeIcon, CheckCircleIcon, XCircleIcon, DownloadIcon, QrCodeIcon, BellIcon, UserIcon, MapPinIcon, CalendarIcon, IndianRupeeIcon, MenuIcon, XIcon, ChevronRightIcon, FileTextIcon, AlertCircleIcon, TrendingUpIcon, UsersIcon)
-- [ ] T033 Create [components/Sidebar.tsx](../../components/Sidebar.tsx) — dark sidebar (slate-900), nav items with active highlight, mobile overlay (`fixed inset-0 z-40 bg-black/50`), `isOpen`/`onClose` props; items: Dashboard / Create Ride / Find Ride / Ride History / Wallet / Logout
-- [ ] T034 Create [components/Navbar.tsx](../../components/Navbar.tsx) — sticky header, hamburger toggle, wallet balance chip (₹ from Zustand), notification bell with unread dot, avatar; `onMenuToggle` prop
-- [ ] T035 Create [components/DashboardShell.tsx](../../components/DashboardShell.tsx) — `'use client'`, `useState` for sidebar open, composes Navbar + Sidebar + `<main>` content area with `lg:ml-60` offset
-- [ ] T036 Create [components/Footer.tsx](../../components/Footer.tsx) — minimal footer: app name, Copyright, Privacy, Terms links
-- [ ] T037 [P] Create [app/page.tsx](../../app/page.tsx) — `redirect('/sign-in')` (root redirects to auth)
-
-**Checkpoint**: Foundation ready — all user story phases can now begin.
+- [x] T001 Verify Next.js 16.2.1 installation and dependencies in package.json
+- [x] T002 [P] Verify PostgreSQL connection and Prisma schema in prisma/schema.prisma
+- [x] T003 [P] Verify environment variables in .env file (DATABASE_URL, NEXTAUTH_SECRET, QR_SECRET)
+- [ ] T004 Run Prisma migrations to ensure database schema is up to date: \`npm run db:migrate\` (⚠️ Prisma Cloud DB unreachable - skipping for now)
+- [x] T005 [P] Verify shadcn UI components installation in components/ui/
+- [x] T006 [P] Verify Zustand stores configuration in stores/
 
 ---
 
-## Phase 3: User Story 1 — Create and Publish a Ride (Priority: P1) 🎯 MVP
+## Phase 2: Foundational (Blocking Prerequisites) ⚠️ CRITICAL
 
-**Goal**: A logged-in user can create a ride with all required fields; the ride immediately appears in the discovery list; ride status and join requests are visible to the creator.
+**Purpose**: Core infrastructure that MUST be complete before ANY user story can be implemented
 
-**Independent Test**: Sign in → navigate to Create Ride → submit form → verify ride appears in Find Ride list with correct details and fees.
+**⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-### Dashboard Layout Shell (required by US1 and all subsequent stories)
+### Banani Design Compliance (PRIORITY 1)
 
-- [ ] T038 Create [app/(auth)/layout.tsx](../../app/(auth)/layout.tsx) — centered card wrapper, no sidebar/navbar/footer, `bg-gray-50 min-h-screen flex items-center justify-center`
-- [ ] T039 Create [app/(dashboard)/layout.tsx](../../app/(dashboard)/layout.tsx) — wraps `<DashboardShell>` with `children`
+- [x] T007 [P] Define Banani CSS variables in app/globals.css with exact hex values (#2563EB, #EFF6FF, #F9FAFB, #E5E7EB, #111827, #6B7280, etc.)
+- [x] T008 Update Navbar component in components/shared/Navbar.tsx: Change height to 64px, add BikeShare logo (desktop only), update wallet pill colors to #EFF6FF background with #2563EB text
+- [x] T009 [P] Update Sidebar component in components/shared/Sidebar.tsx: Change background from slate-900 to white, update text colors to gray (#4B5563), change active state to #EFF6FF with #2563EB text, add BikeShare logo, update logout button to red (#EF4444)
+- [x] T010 [P] Update Footer component in components/shared/Footer.tsx: Change branding from "RideShare" to "BikeShare", remove BikeIcon, center layout with copyright and links
+- [x] T011a [P] Replace slate-\* classes in Navbar component (components/shared/Navbar.tsx) with Banani hex values, verify against ui-banani-compliance.md checklist
+- [x] T011b [P] Replace slate-\* classes in Sidebar component (components/shared/Sidebar.tsx) with Banani hex values, verify against ui-banani-compliance.md checklist
+- [x] T011c [P] Replace slate-\* classes in Footer component (components/shared/Footer.tsx) with Banani hex values, verify against ui-banani-compliance.md checklist
+- [x] T011d [P] Replace slate-\* classes in Button components (components/ui/button.tsx) with Banani hex values
+- [x] T011e [P] Replace slate-\* classes in Card components (components/ui/card.tsx, components/shared/RideCard.tsx) with Banani hex values
+- [x] T011f [P] Replace slate-\* classes in Form components (components/shared/CreateRideForm.tsx, components/shared/CreateRideModal.tsx) with Banani hex values
+- [x] T011g [P] Replace slate-\* classes in Dialog/Modal components (components/ui/dialog.tsx, components/shared/NegotiationModal.tsx, components/shared/QRCodeDialog.tsx) with Banani hex values
+
+### Form Validation Infrastructure
+
+- [x] T012 [P] Create useFormValidation hook in hooks/useFormValidation.ts with on-blur validation, real-time correction state tracking, and Zod integration
+- [x] T013 [P] Create Zod validation schemas in lib/validators.ts: signUpSchema, signInSchema, createRideSchema, joinRequestSchema, negotiationSchema
+- [x] T014 [P] Create form error display component in components/shared/FormError.tsx with #EF4444 destructive color and AlertCircle icon
+
+### WebSocket Infrastructure
+
+- [x] T015 Create custom Next.js server in server.ts with Socket.IO attached to HTTP server
+- [x] T016 [P] Create Socket.IO configuration in lib/socket.ts with user room management and event handlers
+- [x] T017 [P] Create useSocket hook in hooks/useSocket.ts with connection lifecycle management, auto-reconnection, and event listeners
+- [x] T018 [P] Add Socket.IO event types to types/socket.d.ts for ride:new, ride:updated, request:new, request:updated, notification:new, wallet:update
+- [x] T019 Update Zustand useUIStore in stores/useUIStore.ts to track socket connection state (socketConnected: boolean)
+
+### Empty State Components
+
+- [x] T020 [P] Create EmptyState component in components/shared/EmptyState.tsx with icon, heading, description, and optional action button
+- [x] T021 [P] Create RideCardSkeleton component in components/shared/RideCardSkeleton.tsx for loading states
+- [x] T021a [P] Implement Notifications empty state in notification dropdown showing "All caught up!" heading, "No new notifications" subtext, BellOff icon (48px), when notifications array is empty
+
+### Authentication & Session
+
+- [x] T022 [P] Implement NextAuth configuration in app/api/auth/[...nextauth]/route.ts with Prisma adapter and credentials provider
+- [x] T023 [P] Create session utilities in lib/session.ts: getSession(), requireAuth()
+- [x] T024 [P] Create Server Actions for auth in lib/actions/auth.actions.ts: signUp, signIn, signOut
+
+### Database & Prisma
+
+- [x] T025 [P] Verify Prisma Client singleton in lib/db.ts
+- [x] T026 [P] Create platform fee calculation utility in lib/platformFee.ts with 10% fee calculation
+
+**Checkpoint**: Foundation ready - user story implementation can now begin in parallel
+
+---
+
+## Phase 3: User Story 1 - Create and Publish a Ride (Priority: P1) 🎯 MVP
+
+**Goal**: Ride creators can create rides with origin, destination, departure time, available seats, and price. Rides become discoverable immediately.
+
+**Independent Test**: Single user creates a ride with all required fields, verifies it appears in available rides list, sees real-time platform fee calculation, and validates on-blur form validation works correctly.
 
 ### Implementation for User Story 1
 
-- [ ] T040 [P] [US1] Create [lib/actions/ride.actions.ts](../../lib/actions/ride.actions.ts) — `'use server'`; implement `createRide(formData: FormData)`: calls `verifySession()`, Zod validates fields (origin, destination, departAt, seats, pricePerSeat), creates `Ride` in DB (availableSeats = totalSeats), `revalidatePath('/find-ride')`
-- [ ] T041 [P] [US1] Create [lib/actions/ride.actions.ts](../../lib/actions/ride.actions.ts) — add `getRides(filters?: { origin?, destination?, date? })`: `force-dynamic` query, returns open rides with available seats; add `getRideById(id: string)`: returns full ride with creator info and join requests
-- [ ] T042 [US1] Create [app/(dashboard)/create-ride/page.tsx](../../app/(dashboard)/create-ride/page.tsx) — `'use client'`; form fields: Start Location, Destination, Date & Time (datetime-local), Vehicle (Bike, fixed/disabled), Seats (1, fixed), Price ₹ (number); live platform fee display below price input using `getPlatformFee()`; shows fee breakdown: `ride price + ₹{fee} = ₹{total}`; submits via `createRide` server action; success redirect to `/find-ride`; inline Zod error display; loading/disabled state on submit
-- [ ] T043 [US1] Add `updateRideStatus(rideId: string, status: RideStatus)` to [lib/actions/ride.actions.ts](../../lib/actions/ride.actions.ts) — `verifySession()`, verify caller is ride creator, update status, emit `ride-status-changed` via `global.io`
-- [ ] T044 [US1] Create ride detail view in [app/(dashboard)/find-ride/[rideId]/page.tsx](../../app/(dashboard)/find-ride/[rideId]/page.tsx) — server component; `await params`; show: creator name/avatar, origin→destination, departure time, seats remaining, price, platform fee, total; ride status badge; if viewer is creator show status update buttons (Mark In Progress / Mark Complete); shows "Only 1 seat available" alert when `availableSeats === 1`
+- [x] T027 [P] [US1] Update CreateRideModal component in components/shared/CreateRideModal.tsx to use useFormValidation hook with on-blur validation and real-time corrections
+- [x] T028 [P] [US1] Implement Server Action createRide in lib/actions/ride.actions.ts with Zod validation, Prisma ride creation, Socket.IO event emission (ride:new), and path revalidation
+- [x] T029 [US1] Update create-ride page in app/(dashboard)/create-ride/page.tsx to use useFormValidation hook with proper error handling and success redirect
+- [x] T030 [P] [US1] Add live earnings breakdown calculation in CreateRideModal showing asking price, platform fee (10%), and "You receive" amount with #EFF6FF background
+- [x] T031 [P] [US1] Implement getRides Server Action in lib/actions/ride.actions.ts to fetch open rides with creator info for discovery list
+- [ ] T032 [US1] Test ride creation form validation: empty fields show errors on blur, real-time correction once error shown, all errors display on submit
+- [ ] T033 [US1] Test Socket.IO ride:new event emitted after successful creation and received by other connected clients
 
-**Checkpoint**: US1 complete — a user can create a ride and see it in the system. Test independently before proceeding.
-
----
-
-## Phase 4: User Story 2 — Discover and Request to Join a Ride (Priority: P1)
-
-**Goal**: Any visitor can browse rides; logged-in passengers can filter, select a ride, and send a join request; creator and passenger are notified; seat count updates on acceptance.
-
-**Independent Test**: User A creates a ride → User B (second account) opens Find Ride → filters by origin → sees the ride → requests to join → User A sees request in Ride Requests screen.
-
-### Auth Screens (prerequisite for US2 testability)
-
-- [ ] T045 [US2] Create [app/(auth)/sign-up/page.tsx](../../app/(auth)/sign-up/page.tsx) — `'use client'`; fields: Full Name, Mobile (required), Email (optional), Password, Confirm Password; Zod client-side validation (10-digit mobile, passwords match, min 8 chars); calls `registerUser` server action on submit; loading state; success → link to sign-in; error inline display; "Already have an account? Sign In" link
-- [ ] T046 [US2] Create [lib/actions/auth.actions.ts](../../lib/actions/auth.actions.ts) — `'use server'`; `registerUser(formData)`: Zod validate, check mobile/email uniqueness, hash password with bcrypt (rounds=12), create `User` in DB, return `{ success: true }` or `{ error: string }`
-- [ ] T047 [US2] Create [app/(auth)/sign-in/page.tsx](../../app/(auth)/sign-in/page.tsx) — `'use client'`; fields: Mobile or Email, Password; calls NextAuth `signIn('credentials', ...)` (client-side); loading state; error display for invalid credentials; success redirect to `/dashboard`; "Don't have an account? Sign Up" link
-
-### Ride Discovery & Join Request
-
-- [ ] T048 [P] [US2] Create [app/(dashboard)/find-ride/page.tsx](../../app/(dashboard)/find-ride/page.tsx) — server component; accepts searchParams `origin`, `destination`, `date`; calls `getRides(filters)`; renders filter bar + responsive ride card grid; each card shows: rider avatar, rider name, origin→destination, departure time, price ₹, platform fee ₹, available seats badge, "Only 1 seat available" highlight when `availableSeats === 1`, "Request Ride" CTA button; unauthenticated users see cards but "Request Ride" redirects to `/sign-in`
-- [ ] T049 [P] [US2] Create [components/RideCard.tsx](../../components/RideCard.tsx) — `'use client'`; card component accepting ride data props; renders ride info, badges, platform fee; "Request Ride" button opens `NegotiationModal` or directly calls `createJoinRequest` at listed price; conditionally shows if viewer is creator (no self-joining)
-- [ ] T050 [P] [US2] Create [components/NegotiationModal.tsx](../../components/NegotiationModal.tsx) — `'use client'`; Dialog (shadcn); shows listed price; offer price input ₹; actions: Send Offer (calls `createJoinRequest` with custom price), Accept Listed Price (calls `createJoinRequest` at listed price), Cancel; sent confirmation state
-- [ ] T051 [US2] Create [lib/actions/request.actions.ts](../../lib/actions/request.actions.ts) — `'use server'`; `createJoinRequest(rideId, offeredPrice)`: `verifySession()`, check ride is OPEN and `availableSeats > 0`, check passenger has no existing PENDING/ACCEPTED request for the ride, create `JoinRequest` (status PENDING), emit `ride-request-new` event via `global.io` to ride creator's room; return `{ success: true, requestId }` or `{ error }`
-- [ ] T052 [US2] Add `respondToRequest(requestId, action: 'ACCEPT'|'DECLINE')` to [lib/actions/request.actions.ts](../../lib/actions/request.actions.ts): `verifySession()` (must be ride creator), if ACCEPT: decrement `availableSeats`, set status ACCEPTED, create `Booking` (paymentStatus HELD), set ride status to FULL if `availableSeats === 0`, emit `request-updated`; if DECLINE: set status DECLINED, emit `request-updated`; `revalidatePath('/ride-requests')`
-- [ ] T053 [US2] Create [app/(dashboard)/dashboard/page.tsx](../../app/(dashboard)/dashboard/page.tsx) — server component; `verifySession()`; welcome header with user name; 3 stats cards: Rides Created, Rides Joined, Wallet Balance ₹; 2 quick-action cards: "Create Ride" and "Find Ride" (large CTAs); recent notifications list (last 5, from DB); empty state for no notifications
-
-**Checkpoint**: US2 complete — full ride creation → discovery → join request → acceptance loop works. Test with two accounts independently.
+**Checkpoint**: User Story 1 complete - ride creation working with validation, platform fee display, and real-time broadcast
 
 ---
 
-## Phase 5: User Story 3 — Manage Ride Requests & Negotiate Price (Priority: P2)
+## Phase 4: User Story 2 - Discover and Request to Join a Ride (Priority: P1) 🎯 MVP
 
-**Goal**: Ride creators see all incoming requests in one view; can accept, decline, or counter any request; passengers can accept or reject counter-offers.
+**Goal**: Passengers can browse available rides, filter by route/time, view ride details, and submit join requests. Creators receive real-time notifications.
 
-**Independent Test**: Creator sees request list → submits a counter-price → passenger receives counter-offer notification → passenger accepts → booking is confirmed with agreed price.
+**Independent Test**: Two users - User A creates ride, User B discovers it via filters, views details, submits join request. User A receives real-time notification and sees request in queue.
 
-### Ride Requests Screen
+### Implementation for User Story 2
 
-- [ ] T054 [P] [US3] Create [app/(dashboard)/ride-requests/page.tsx](../../app/(dashboard)/ride-requests/page.tsx) — server component; `verifySession()`; queries all rides by current user with their `JoinRequest[]` relation; groups requests by ride; each request row shows: passenger avatar + name, offered price ₹, status badge, timestamp; action buttons: Accept / Decline / Negotiate (when status is PENDING); counter-offer inline input when "Negotiate" is clicked; "First Come First Serve" label at top of each ride's request list; handles empty state "No pending requests"
-- [ ] T055 [US3] Add `respondWithCounter(requestId, counterPrice)` to [lib/actions/request.actions.ts](../../lib/actions/request.actions.ts) — `'use server'`; `verifySession()` (must be creator); update `JoinRequest.counterPrice`, set status COUNTER_OFFERED; emit `request-updated` event to passenger's room
-- [ ] T056 [US3] Add `respondToCounter(requestId, accept: boolean)` to [lib/actions/request.actions.ts](../../lib/actions/request.actions.ts) — `'use server'`; `verifySession()` (must be passenger); if accept: decrement `availableSeats`, create `Booking` with `agreedPrice = counterPrice`, paymentStatus HELD, set status ACCEPTED, emit `request-updated`; if reject: set status CANCELLED, emit `request-updated`
+- [ ] T034 [P] [US2] Implement FindRideFilters component in components/shared/FindRideFilters.tsx with origin, destination, date, and price range filters using useFormValidation
+- [ ] T035 [P] [US2] Implement searchRides Server Action in lib/actions/ride.actions.ts with Prisma query filtering by origin, destination, date, price, status=OPEN, availableSeats>0, departAt>=now
+- [ ] T036 [US2] Update find-ride page in app/(dashboard)/find-ride/page.tsx to await searchParams, call searchRides with filters, and display RideCard list with Suspense boundary
+- [ ] T037 [P] [US2] Implement getRideById Server Action in lib/actions/ride.actions.ts fetching ride with creator, joinRequests, and bookings relations
+- [ ] T038 [US2] Update ride detail page in app/(dashboard)/find-ride/[rideId]/page.tsx to await params, fetch ride details, and pass to RideDetailClient
+- [ ] T039 [P] [US2] Implement RideDetailClient component in components/shared/RideDetailClient.tsx with ride info display and "Request to Join" button
+- [ ] T040 [P] [US2] Implement submitJoinRequest Server Action in lib/actions/request.actions.ts with duplicate request check, Prisma creation, Socket.IO event (request:new) to creator, and notification creation
+- [ ] T041 [US2] Add empty state to find-ride page using EmptyState component when no rides found showing "No rides found" with SearchX icon and "Clear Filters" action
+- [ ] T042 [P] [US2] Add loading state to find-ride page in app/(dashboard)/find-ride/loading.tsx using RideCardSkeleton component
+- [ ] T043 [US2] Test filter functionality: origin partial match, destination partial match, date filtering, price range filtering all work correctly
+- [ ] T044 [US2] Test join request submission: duplicate prevention, real-time notification to creator via Socket.IO, request appears in creator's queue
+- [ ] T045 [US2] Test unauthenticated users can browse rides but must sign in to submit join request
 
-### Negotiation on Passenger Side
-
-- [ ] T057 [P] [US3] Update [components/NegotiationModal.tsx](../../components/NegotiationModal.tsx) — add counter-offer display mode: when a `JoinRequest` has status COUNTER_OFFERED, show the counter price and "Accept Counter / Reject" buttons; accept calls `respondToCounter(id, true)`, reject calls `respondToCounter(id, false)`
-- [ ] T058 [P] [US3] Create [app/(dashboard)/find-ride/requests/page.tsx](../../app/(dashboard)/find-ride/requests/page.tsx) — passenger-facing "My Requests" view; lists all of the current user's `JoinRequest` records with ride info, offered price, status badge; pending counter-offers show Accept/Reject inline
-
-**Checkpoint**: US3 complete — complete negotiate flow works end-to-end. Creators and passengers can both resolve requests from one view.
-
----
-
-## Phase 6: User Story 4 — Wallet Tracking & QR-Based Payment (Priority: P2)
-
-**Goal**: Users see wallet balance; booking deducts funds into escrow; ride completion releases funds; QR code enables offline settlement; transaction history is fully visible.
-
-**Independent Test**: Fund a test wallet → confirm a booking → verify balance shows held amount → mark ride complete → verify funds released to creator (minus fee) → generate QR → mark settled.
-
-### Wallet Actions
-
-- [ ] T059 [P] [US4] Create [lib/actions/wallet.actions.ts](../../lib/actions/wallet.actions.ts) — `'use server'`; `holdFunds(bookingId)`: `verifySession()`, deduct `agreedPrice + platformFee` from passenger wallet, create HOLD `WalletTransaction`, verify sufficient balance (error if insufficient); `releaseFunds(bookingId)`: release held amount to creator wallet minus fee, create RELEASE transaction for creator + close HOLD for passenger; `refundFunds(bookingId)`: reverse hold, create REFUND transaction; `getTransactions(userId)`: return all wallet transactions for user ordered by createdAt desc
-- [ ] T060 [P] [US4] Add `generateQRData(bookingId)` to [lib/actions/wallet.actions.ts](../../lib/actions/wallet.actions.ts) — `verifySession()` (must be ride creator); serialize booking reference + amount + timestamp into a URL-safe payload; return QR data string (e.g., JSON stringified and base64 encoded); also add `markQRSettled(bookingId)`: verify caller is creator, update booking paymentStatus to SETTLED, create RELEASE transaction, emit `ride-status-changed`
-- [ ] T061 [US4] Update `respondToRequest` (accept branch) in [lib/actions/request.actions.ts](../../lib/actions/request.actions.ts) — call `holdFunds(newBookingId)` immediately after creating Booking; rollback booking creation if hold fails due to insufficient balance; return `{ error: 'Insufficient wallet balance' }` to surface in UI
-
-### Wallet Screen
-
-- [ ] T062 [US4] Create [app/(dashboard)/wallet/page.tsx](../../app/(dashboard)/wallet/page.tsx) — server component; `verifySession()`; wallet balance card (₹) with large prominent display; amber warning banner when balance < ₹100 ("Minimum balance ₹100 required to book rides"); "Add Money" button (opens modal with placeholder — no real payment); "Generate QR Code" button (opens QR dialog — lists confirmed bookings for creator to select); transaction history list: amount with +/− sign, type badge, timestamp, associated ride info; responsive: 1-column mobile, 2-column desktop
-- [ ] T063 [US4] Create [components/QRCodeDialog.tsx](../../components/QRCodeDialog.tsx) — `'use client'`; shadcn Dialog; fetches QR data string via `generateQRData(bookingId)`; renders SVG QR code (use `qrcode` npm package or inline SVG generation); "Mark as Settled" button calls `markQRSettled(bookingId)`; instructions text "Show this QR to passenger for offline payment"
-- [ ] T064 [P] [US4] Install `qrcode` and `@types/qrcode` packages for QR SVG generation in [package.json](../../package.json)
-
-**Checkpoint**: US4 complete — wallet escrow cycle works fully. QR offline payment works. Test: create ride → join → hold funds → complete → release.
+**Checkpoint**: User Story 2 complete - ride discovery, filtering, detail view, and join request submission working with real-time notifications
 
 ---
 
-## Phase 7: User Story 5 — Ride History & Invoice Generation (Priority: P3)
+## Phase 5: User Story 3 - Manage Ride Requests and Negotiate Price (Priority: P2)
 
-**Goal**: Users see chronological ride history across all statuses; completed rides have downloadable PDF invoices.
+**Goal**: Ride creators review incoming join requests, can accept/decline/counter-offer. Passengers can accept/reject counter-offers. All actions trigger real-time notifications.
 
-**Independent Test**: Complete a ride end-to-end → open Ride History → Completed tab shows the ride → click Download Invoice → PDF downloads with correct details.
+**Independent Test**: User A creates ride, User B submits request. User A sees request, proposes counter-price. User B receives notification, accepts counter-offer. Booking created, seat decremented.
 
-### Ride History Screen
+### Implementation for User Story 3
 
-- [ ] T065 [P] [US5] Create [app/(dashboard)/ride-history/page.tsx](../../app/(dashboard)/ride-history/page.tsx) — server component; `verifySession()`; query rides where user is creator OR passenger (via Booking); render 4 tabs (shadcn Tabs): Completed, Rejected, Created, Joined; each tab shows filtered ride cards with: route, date, status badge (colour-coded: green=COMPLETED, red=CANCELLED, amber=IN_PROGRESS, blue=OPEN), amount ₹ (agreed price if booking exists); "Download Invoice" button on completed rides (links to `/ride-history/[rideId]/invoice`)
-- [ ] T066 [P] [US5] Create [lib/actions/invoice.actions.ts](../../lib/actions/invoice.actions.ts) — `'use server'`; `getInvoiceData(bookingId)`: `verifySession()`, verify caller is creator or passenger of booking, return structured invoice data (ride details, creator info, passenger info, agreedPrice, platformFee, total, createdAt)
+- [ ] T046 [P] [US3] Implement getJoinRequests Server Action in lib/actions/request.actions.ts fetching requests for specific ride with passenger info
+- [ ] T047 [P] [US3] Implement RideRequestsClient component in components/shared/RideRequestsClient.tsx displaying list of requests with passenger info, offered price, and action buttons
+- [ ] T048 [US3] Update ride-requests page in app/(dashboard)/ride-requests/page.tsx fetching all requests for user's rides and passing to RideRequestsClient
+- [ ] T049 [P] [US3] Implement RequestResponseClient component in components/shared/RequestResponseClient.tsx with Accept, Decline, and Counter Offer buttons
+- [ ] T050 [P] [US3] Implement acceptJoinRequest Server Action in lib/actions/request.actions.ts with Prisma transaction: check availableSeats, verify wallet balance, create HOLD transaction, create booking, decrement seats, update request status, emit Socket.IO events (request:updated, wallet:update)
+- [ ] T051 [P] [US3] Implement declineJoinRequest Server Action in lib/actions/request.actions.ts updating request status to DECLINED, emitting Socket.IO event, and creating notification
+- [ ] T052 [P] [US3] Implement proposeCounterPrice Server Action in lib/actions/request.actions.ts updating request with counterPrice, status=COUNTER_OFFERED, emitting event, and creating notification
+- [ ] T053 [P] [US3] Implement NegotiationModal component in components/shared/NegotiationModal.tsx with counter-price input form, validation, and submit action using useFormValidation
+- [ ] T054 [P] [US3] Implement acceptCounterOffer Server Action in lib/actions/request.actions.ts (same logic as acceptJoinRequest but using counterPrice)
+- [ ] T055 [P] [US3] Implement rejectCounterOffer Server Action in lib/actions/request.actions.ts updating request status to CANCELLED, emitting event, and creating notification
+- [ ] T056 [US3] Add empty state to ride-requests page showing "No pending requests" with Users icon and informational text when requests array is empty
+- [ ] T057 [P] [US3] Add loading state to ride-requests page in app/(dashboard)/ride-requests/loading.tsx using skeleton loader
+- [ ] T058 [US3] Implement concurrent seat claim protection in acceptJoinRequest using Prisma SELECT FOR UPDATE lock on ride row to prevent race condition
+- [ ] T059 [US3] Test accept flow: wallet balance checked, funds held, booking created, seats decremented, both users notified via Socket.IO in real-time
+- [ ] T060 [US3] Test decline flow: request status updated, passenger notified, seats unchanged
+- [ ] T061 [US3] Test counter-offer flow: passenger receives notification, can accept (booking created) or reject (request cancelled)
+- [ ] T062 [US3] Test concurrent booking prevention: two passengers request last seat simultaneously, only one succeeds, other gets error
 
-### PDF Invoice
-
-- [ ] T067 [P] [US5] Create [lib/invoice/InvoiceDocument.tsx](../../lib/invoice/InvoiceDocument.tsx) — `@react-pdf/renderer` Document component; styled with PDF-safe styles; sections: RideShare logo/header, Invoice # + date, Ride Details (origin→destination, departure, vehicle), Parties (Creator + Passenger names), Price Breakdown table (Ride Price row, Platform Fee row, Total row), footer "Thank you for riding with RideShare"
-- [ ] T068 [US5] Create [app/api/invoice/[bookingId]/route.ts](../../app/api/invoice/[bookingId]/route.ts) — `export const dynamic = 'force-dynamic'`; GET handler; `verifySession()` (NextAuth `auth()`); call `getInvoiceData(bookingId)`; call `renderToBuffer(<InvoiceDocument data={...} />)`; return `new Response(buffer, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="invoice.pdf"' } })`
-- [ ] T069 [US5] Create [app/(dashboard)/ride-history/[rideId]/invoice/page.tsx](../../app/(dashboard)/ride-history/[rideId]/invoice/page.tsx) — server component; `await params`; fetch invoice data; render HTML invoice preview (clean layout: header, table, totals); "Download PDF" button (href to `/api/invoice/[bookingId]?bookingId=...`); "Back to Ride History" link
-
-**Checkpoint**: US5 complete — ride history fully browsable. PDF invoice downloads correctly. Test independently from a completed booking.
-
----
-
-## Phase 8: Real-Time Wiring
-
-**Purpose**: Connect Socket.io events between server actions and the client so notifications appear live without page refresh.
-
-- [ ] T070 Add Socket.io event handlers to [server.ts](../../server.ts): `connection`, `join-user-room` (socket joins `user:{userId}` room), `join-ride-room` (socket joins `ride:{rideId}` room), `disconnect` (cleanup logging)
-- [ ] T071 Verify `global.io.to('user:{userId}').emit(...)` calls in all server actions that create notifications (ride-request-new, request-updated, ride-status-changed)
-- [ ] T072 Update [hooks/useSocket.ts](../../hooks/useSocket.ts) — on `ride-request-new`: push notification "New join request from {passengerName}"; on `request-updated`: push notification with action result; on `ride-status-changed`: push notification with new status; all push to `useNotificationStore`
-- [ ] T073 Update [components/Navbar.tsx](../../components/Navbar.tsx) — subscribe to `useNotificationStore`; show unread count badge on bell icon; clicking bell opens a dropdown with last 5 notifications + "Mark all read" action
+**Checkpoint**: User Story 3 complete - request management, negotiation, and booking confirmation working with race condition protection
 
 ---
 
-## Phase 9: Polish & Cross-Cutting Concerns
+## Phase 6: User Story 4 - Wallet Tracking and QR-Based Payment (Priority: P2)
 
-**Purpose**: Loading states, error boundaries, responsive audit, edge-case UI, and accessibility.
+**Goal**: Users maintain wallet balance, see transaction history, funds held on booking and released on completion. QR code generation for offline payment settlement.
 
-- [ ] T074 [P] Create `loading.tsx` for `/create-ride`, `/find-ride`, `/ride-requests`, `/wallet`, `/ride-history` routes — skeleton card UIs
-- [ ] T075 [P] Create `error.tsx` for `/find-ride`, `/dashboard`, `/wallet` route segments — error boundary with retry button
-- [ ] T076 [P] Add `"Only 1 seat available"` amber badge to [components/RideCard.tsx](../../components/RideCard.tsx) and ride detail page when `availableSeats === 1`
-- [ ] T077 [P] Add `"First Come First Serve"` label to [app/(dashboard)/ride-requests/page.tsx](../../app/(dashboard)/ride-requests/page.tsx) at top of each ride's request list
-- [ ] T078 [P] Add sticky "Request Ride" CTA on mobile in [app/(dashboard)/find-ride/[rideId]/page.tsx](../../app/(dashboard)/find-ride/[rideId]/page.tsx) — `fixed bottom-4 left-4 right-4 lg:hidden`
-- [ ] T079 [P] Add sticky "Create Account" CTA on mobile in [app/(auth)/sign-up/page.tsx](../../app/(auth)/sign-up/page.tsx) — `fixed bottom-4 left-4 right-4 sm:hidden`
-- [ ] T080 [P] Verify insufficient-balance error surfaces in UI: update [app/(dashboard)/wallet/page.tsx](../../app/(dashboard)/wallet/page.tsx) to show inline error when booking fails due to low balance
-- [ ] T081 [P] Handle ride cancellation: add "Cancel Ride" action in ride detail page → calls `updateRideStatus(id, 'CANCELLED')` → triggers `refundFunds` for all HELD bookings of that ride
-- [ ] T082 [P] Add `not-found.tsx` for `/find-ride/[rideId]` — "Ride not found" with back button
-- [ ] T083 Responsive audit — verify all screens at 375px, 768px, 1024px, 1440px: no horizontal scroll, sidebar collapses on mobile/tablet, grid reflows from 1→2→3 columns, all CTAs reachable
-- [ ] T084 Final: run `npm run build` and resolve all TypeScript/ESLint errors; verify `npm run dev` starts cleanly; smoke-test full user loop (register → sign in → create ride → join → negotiate → complete → download invoice)
+**Independent Test**: User funds wallet (manual DB update for MVP), confirms booking (funds held), ride completes (funds released to creator minus fee). Creator generates QR, passenger scans, payment marked settled.
+
+### Implementation for User Story 4
+
+- [ ] T063 [P] [US4] Implement getWalletBalance Server Action in lib/actions/wallet.actions.ts fetching user walletBalance and last 50 transactions ordered by createdAt DESC
+- [ ] T064 [P] [US4] Update wallet page in app/(dashboard)/wallet/page.tsx fetching wallet data and displaying balance, pending holds section (query HOLD transactions not yet RELEASED/REFUNDED, show total pending amount, list each hold with ride details and expected release date), transactions list, and QR section
+- [ ] T065 [P] [US4] Create WalletTransaction component in components/shared/WalletTransaction.tsx displaying transaction with icon, type, amount (colored green/red), and timestamp
+- [ ] T066 [P] [US4] Add empty state to wallet page showing "Your wallet is empty" with Wallet icon and "Top Up Wallet" action when balance is 0 and no transactions
+- [ ] T067 [P] [US4] Add loading state to wallet page in app/(dashboard)/wallet/loading.tsx using skeleton loader
+- [ ] T068 [P] [US4] Implement WalletQRSection component in components/shared/WalletQRSection.tsx listing creator's bookings with "Generate QR" buttons for HELD status bookings
+- [ ] T069 [P] [US4] Implement generatePaymentQR Server Action in lib/actions/wallet.actions.ts creating QR payload with bookingId, amount, timestamp, and HMAC signature, returning data URL using qrcode library
+- [ ] T070 [P] [US4] Implement QRCodeDialog component in components/shared/QRCodeDialog.tsx displaying QR code image for creator to show passenger with booking details
+- [ ] T071 [P] [US4] Implement QRScannerDialog component in components/shared/QRScannerDialog.tsx with camera access using jsqr library, error handling for permissions denied, and onScanSuccess callback
+- [ ] T072 [P] [US4] Implement scanPaymentQR Server Action in lib/actions/wallet.actions.ts parsing QR data, verifying HMAC signature, checking timestamp (<15 min), preventing duplicate scans, updating booking to SETTLED, creating RELEASE transaction to creator, emitting wallet:update event
+- [ ] T073 [US4] Add wallet balance display to Navbar component showing live balance updated via Socket.IO wallet:update events
+- [ ] T073a [P] [US4] Implement markRideComplete Server Action in lib/actions/ride.actions.ts: Verify ride status is IN_PROGRESS and departAt has passed, release all HELD booking funds to creator (minus platform fee), update booking paymentStatus to SETTLED, change ride status to COMPLETED, emit wallet:update events to all affected users
+- [ ] T074 [US4] Add insufficient funds error handling in acceptJoinRequest: if wallet balance < agreedPrice + platformFee, return error with balance, required amount, shortfall, and "Top Up Wallet" action
+- [ ] T075 [US4] Test wallet transaction display: HOLD shows negative amount in red, RELEASE shows positive in green, timestamps are relative (Today, Yesterday, date)
+- [ ] T076 [US4] Test QR generation: unique transaction ID, valid HMAC signature, 15-minute expiry enforced
+- [ ] T077 [US4] Test QR scanning: valid QR updates payment to SETTLED, duplicate scan shows error, tampered QR rejected, expired QR rejected
+- [ ] T078 [US4] Test wallet balance real-time update via Socket.IO after booking, completion, refund
+
+**Checkpoint**: User Story 4 complete - wallet tracking, QR payment generation/scanning, real-time balance updates working with security validations
+
+---
+
+## Phase 7: User Story 5 - Ride History and Invoice Generation (Priority: P3)
+
+**Goal**: Users view complete ride history (created and joined), generate and download PDF invoices for completed rides.
+
+**Independent Test**: User completes a ride, navigates to ride history, sees ride in list, clicks "Download Invoice", receives PDF with all details (ride info, participants, price breakdown, platform fee).
+
+### Implementation for User Story 5
+
+- [ ] T079 [P] [US5] Implement getRideHistory Server Action in lib/actions/ride.actions.ts fetching all rides where user is creator OR has booking, with status, date, route, amount info
+- [ ] T080 [P] [US5] Update ride-history page in app/(dashboard)/ride-history/page.tsx fetching history and displaying list with ride info, status badges, and "View Invoice" links for completed rides
+- [ ] T081 [P] [US5] Add empty state to ride-history page showing "No ride history yet" with History icon and two action buttons: "Find a Ride" and "Offer a Ride"
+- [ ] T082 [P] [US5] Add loading state to ride-history page in app/(dashboard)/ride-history/loading.tsx using skeleton loader
+- [ ] T083 [P] [US5] Create InvoiceDocument component in lib/invoice/InvoiceDocument.tsx using @react-pdf/renderer with ride details, participants, price breakdown, platform fee, date, and BikeShare branding
+- [ ] T084 [P] [US5] Implement getInvoiceData Server Action in lib/actions/invoice.actions.ts fetching booking with ride, passenger, and creator relations, verifying user authorization (passenger or creator only)
+- [ ] T085 [US5] Create invoice API route in app/api/invoice/[bookingId]/route.ts awaiting params, verifying authentication, fetching booking, rendering PDF with InvoiceDocument, and streaming to client with Content-Disposition header
+- [ ] T086 [US5] Add "Download Invoice" button to ride history items calling API route /api/invoice/{bookingId}
+- [ ] T087 [US5] Optimize invoice PDF generation for <10s response time: implement server-side caching of completed ride data using unstable_cache, use streaming PDF generation, test with realistic data volumes (100+ bookings)
+- [ ] T087a [US5] Test PDF invoice generation: all fields present (ride details, participants, price breakdown, platform fee, date), PDF downloads successfully, only authorized users can access
+- [ ] T087b [US5] Load test invoice generation: 100 concurrent requests complete within 10 seconds, verify caching reduces database queries
+- [ ] T088 [US5] Test ride history filtering: shows rides created by user and rides with bookings, sorted by date DESC, status badges correct
+
+**Checkpoint**: User Story 5 complete - ride history display and PDF invoice generation working with proper authorization
+
+---
+
+## Phase 8: Real-Time WebSocket Integration (All Stories)
+
+**Purpose**: Integrate Socket.IO events across all user stories for real-time updates
+
+- [ ] T089 [P] Implement ride:new event listener in useSocket hook updating useRideStore when new rides created
+- [ ] T090 [P] Implement ride:updated event listener in useSocket hook updating ride details (availableSeats, status) in useRideStore
+- [ ] T091 [P] Implement request:new event listener in useSocket hook showing toast notification to creator and updating request list if on ride-requests page
+- [ ] T092 [P] Implement request:updated event listener in useSocket hook showing toast to passenger (accepted/declined/counter-offered) and updating request status
+- [ ] T093 [P] Implement notification:new event listener in useSocket hook adding to useNotificationStore and showing toast with action link if applicable
+- [ ] T094 [P] Implement wallet:update event listener in useSocket hook updating useAuthStore walletBalance and showing toast notification
+- [ ] T095 [P] Add connection status indicator component in components/shared/ConnectionStatus.tsx showing "Reconnecting..." toast when socketConnected is false
+- [ ] T096 Test Socket.IO reconnection: disconnect network, verify "Reconnecting..." shown, reconnect network, verify auto-join user room and data refresh
+
+**Checkpoint**: Real-time updates working across all features via WebSocket
+
+---
+
+## Phase 9: Error Handling & Edge Cases (All Stories)
+
+**Purpose**: Implement robust error handling for all edge cases defined in spec.md
+
+- [ ] T097 [P] Implement insufficient funds error dialog in RideDetailClient showing current balance, required amount, shortfall, and "Top Up Wallet" button when acceptJoinRequest fails with 402 error
+- [ ] T098 [P] Implement ride cancellation flow: Creator cancels ride → all HELD bookings refunded → passengers notified via Socket.IO → ride status set to CANCELLED → removed from discovery
+- [ ] T099 [P] Implement concurrent seat claim error handling: Second passenger gets immediate error "This seat was just taken by another user" with request auto-cancelled
+- [ ] T100 [P] Implement expired ride filtering: searchRides filters departAt < now, submitJoinRequest validates departAt >= now with error "This ride has already departed"
+- [ ] T101 [P] Implement duplicate QR scan prevention in scanPaymentQR: Check transaction ID already settled, show error "This payment has already been recorded" with original timestamp
+- [ ] T102 Test insufficient funds flow: Passenger with low balance attempts booking, sees error dialog with exact amounts, can click "Top Up Wallet"
+- [ ] T103 Test ride cancellation flow: Creator cancels ride with bookings, all passengers refunded, notifications sent, ride removed from discovery
+- [ ] T104 Test concurrent booking: Two users request last seat simultaneously via separate browsers, verify only one succeeds
+- [ ] T105 Test expired ride handling: Ride with past departAt not shown in discovery, join request rejected with clear error
+- [ ] T106 Test QR duplicate scan: Scan same QR twice, second scan shows warning with settlement timestamp
+
+**Checkpoint**: All edge cases handled with clear error messages and graceful degradation
+
+---
+
+## Phase 10: Responsive Design & Accessibility (All Stories)
+
+**Purpose**: Ensure mobile-first responsive design and WCAG 2.1 AA compliance
+
+- [ ] T107 [P] Test mobile sidebar behavior: Hamburger opens sidebar with slide-in animation, backdrop overlay dismisses on click/swipe
+- [ ] T108 [P] Test responsive breakpoints: All pages functional at 375px (mobile), 768px (tablet), 1024px (desktop), 1440px (large desktop) without horizontal scroll
+- [ ] T109 [P] Test form inputs: All inputs 44px height touch-friendly, labels properly associated with for/id, error messages announced to screen readers via aria-describedby
+- [ ] T110 [P] Test color contrast: All text meets 4.5:1 ratio (WCAG AA), focus states visible with 2px ring, active states distinguishable by color AND icon
+- [ ] T111 [P] Test keyboard navigation: All interactive elements accessible via Tab, Enter/Space activate buttons, Escape closes modals, focus trap in dialogs
+- [ ] T112 [P] Add aria-labels to icon-only buttons (hamburger menu, notification bell, close buttons)
+- [ ] T113 Test screen reader: Navigate entire app with NVDA/JAWS, verify all actions announced, errors readable, form validation clear
+
+**Checkpoint**: App fully responsive and accessible across devices and assistive technologies
+
+---
+
+## Phase 11: Polish & Cross-Cutting Concerns
+
+**Purpose**: Final improvements, documentation, and validation before production
+
+- [ ] T114 [P] Update README.md with project overview, setup instructions (link to quickstart.md), and contribution guidelines
+- [ ] T115 [P] Update AGENTS.md with current implementation status and completed features
+- [ ] T116 [P] Add favicon and BikeShare branding assets to public/
+- [ ] T117 [P] Implement proper loading states for all Server Actions using React useTransition or form submission state
+- [ ] T118 [P] Add toast notifications for all success/error states using Sonner library
+- [ ] T119 [P] Code cleanup: Remove console.logs, unused imports, commented code across all files
+- [ ] T120 [P] Performance optimization: Add Next.js Image component for any images, verify Server Components used where possible
+- [ ] T121 [P] Security hardening: Verify all Server Actions validate inputs with Zod, check authentication/authorization, sanitize QR payloads
+- [ ] T122 Run through quickstart.md validation: Fresh PostgreSQL database, run migrations, seed data, verify all flows work
+- [ ] T123 [P] Create .env.example file with all required environment variables and placeholder values
+- [ ] T124 Final verification: All Banani compliance checklist items marked complete, all user stories working end-to-end
 
 ---
 
@@ -227,107 +293,178 @@ description: "Task list for Bike Ride-Sharing Platform implementation"
 
 ### Phase Dependencies
 
-```
-Phase 1: Setup          → No dependencies, start immediately
-Phase 2: Foundational   → Depends on Phase 1 (install complete)
-Phase 3: US1 (P1)       → Depends on Phase 2 ✓
-Phase 4: US2 (P1)       → Depends on Phase 2 ✓  [can run in parallel with Phase 3]
-Phase 5: US3 (P2)       → Depends on Phase 2 ✓  [requires US1+US2 for full E2E test]
-Phase 6: US4 (P2)       → Depends on Phase 2 ✓  [requires US2 Booking model]
-Phase 7: US5 (P3)       → Depends on Phase 2 ✓  [requires US1+US2 for completed rides]
-Phase 8: Real-time      → Depends on Phases 3–6 (actions must exist)
-Phase 9: Polish         → Depends on Phases 3–7 (screens must exist)
-```
+- **Setup (Phase 1)**: No dependencies - can start immediately
+- **Foundational (Phase 2)**: Depends on Setup completion - BLOCKS all user stories
+- **User Stories (Phase 3-7)**: All depend on Foundational phase completion
+  - User stories can proceed in parallel (if staffed)
+  - Or sequentially in priority order (US1 → US2 → US3 → US4 → US5)
+- **WebSocket Integration (Phase 8)**: Can start after Phase 2 complete, runs in parallel with user stories
+- **Error Handling (Phase 9)**: Depends on user stories being implemented (can start after Phase 3-4)
+- **Responsive/A11y (Phase 10)**: Depends on UI components complete (can start after Phase 3-5)
+- **Polish (Phase 11)**: Depends on all desired user stories being complete
 
 ### User Story Dependencies
 
-- **US1** (Create Ride, P1): No dependencies on other stories — implement first
-- **US2** (Find & Request Ride, P1): Needs US1 to have rides to discover; auth screens are part of US2
-- **US3** (Manage Requests & Negotiate, P2): Needs US2 join requests to manage
-- **US4** (Wallet & QR, P2): Needs US2's Booking creation; Booking model is foundational (Phase 2)
-- **US5** (History & Invoice, P3): Needs completed ride data from US1+US2+US3
+- **User Story 1 (P1)**: Can start after Foundational (Phase 2) - No dependencies on other stories
+- **User Story 2 (P1)**: Can start after Foundational (Phase 2) - No dependencies on other stories (can run parallel with US1)
+- **User Story 3 (P2)**: Depends on US2 (needs join requests) - Can start once US2 complete
+- **User Story 4 (P2)**: Depends on US3 (needs bookings) - Can start once US3 complete
+- **User Story 5 (P3)**: Depends on US4 (needs completed bookings with payments) - Can start once US4 complete
 
-### Parallel Opportunities Within Phases
+### Suggested MVP Scope
 
-| Phase | Parallel Group |
-|---|---|
-| Phase 1 | T004–T009 (all can run together after T001–T003) |
-| Phase 2 | T015–T019 (DB models), T026–T032 (utilities + components) |
-| Phase 3 | T040–T041 (ride actions), T038–T039 (layout) |
-| Phase 4 | T045–T047 (auth screens), T048–T050 (ride discovery UI) |
-| Phase 5 | T054–T055 (creator view), T057–T058 (passenger view) |
-| Phase 6 | T059–T060 (wallet actions), T062–T064 (wallet UI + QR) |
-| Phase 7 | T065–T066 (history screen + data), T067–T068 (PDF engine + API) |
-| Phase 9 | T074–T082 (all polish tasks are independent) |
+For fastest time-to-market, implement in this order:
+
+1. **Phase 1-2**: Setup + Foundational (required for all)
+2. **Phase 3**: User Story 1 - Create Ride (MVP foundation)
+3. **Phase 4**: User Story 2 - Discover & Request (complete core loop)
+4. **Phase 5**: User Story 3 - Manage Requests (enable acceptance)
+5. **Phase 8** (partial): Basic Socket.IO events for US1-3
+6. **Phase 9** (partial): Error handling for US1-3 edge cases
+7. **Phase 10**: Responsive design verification
+
+**Stop here for MVP demo** - This gives you a working ride-sharing platform where users can create rides, discover them, request to join, and creators can accept/decline requests with real-time notifications.
+
+**Then add** (post-MVP):
+
+- Phase 6: User Story 4 - Wallet & QR Payments
+- Phase 7: User Story 5 - History & Invoices
+- Phase 8-11: Complete all phases
+
+### Parallel Opportunities
+
+Within each phase, all tasks marked **[P]** can run in parallel:
+
+**Phase 2 - Foundational** (max parallelization):
+
+```bash
+# Developer 1: Banani Compliance
+T007, T008, T009, T010, T011
+
+# Developer 2: Form Validation
+T012, T013, T014
+
+# Developer 3: WebSocket
+T015, T016, T017, T018, T019
+
+# Developer 4: Empty States & Auth
+T020, T021, T022, T023, T024
+
+# Developer 5: Database
+T025, T026
+```
+
+**Phase 3 - User Story 1** (multiple devs):
+
+```bash
+# Developer 1: Form & Validation
+T027, T030
+
+# Developer 2: Server Actions
+T028, T031
+
+# Developer 3: Testing
+T032, T033
+```
+
+**Phase 4 - User Story 2** (multiple devs):
+
+```bash
+# Developer 1: Filters & Search
+T034, T035
+
+# Developer 2: Detail View
+T037, T038, T039
+
+# Developer 3: Join Request
+T040
+
+# Developer 4: Empty/Loading States
+T041, T042
+```
 
 ---
 
-## Parallel Execution Examples
+## Total Task Count
 
-### User Story 1 — Create Ride (Phase 3)
+- **Setup**: 6 tasks
+- **Foundational**: 27 tasks (CRITICAL PATH) — includes Banani component-specific tasks and notifications empty state
+- **User Story 1**: 7 tasks
+- **User Story 2**: 12 tasks
+- **User Story 3**: 17 tasks
+- **User Story 4**: 17 tasks — includes markRideComplete and pending holds display
+- **User Story 5**: 11 tasks — includes invoice performance optimization
+- **WebSocket Integration**: 8 tasks
+- **Error Handling**: 10 tasks
+- **Responsive & A11y**: 7 tasks
+- **Polish**: 11 tasks
 
-```
-Parallel batch 1 (after Phase 2 complete):
-  → T038 app/(auth)/layout.tsx
-  → T039 app/(dashboard)/layout.tsx
-  → T040 lib/actions/ride.actions.ts (createRide)
-  → T041 lib/actions/ride.actions.ts (getRides, getRideById)
+**Total**: 133 tasks
 
-Sequential after batch 1:
-  → T042 app/(dashboard)/create-ride/page.tsx (depends on T040)
-  → T043 lib/actions/ride.actions.ts (updateRideStatus)
-  → T044 app/(dashboard)/find-ride/[rideId]/page.tsx (depends on T041, T043)
-```
+### Tasks by User Story
 
-### User Story 2 — Find & Request Ride (Phase 4)
+- **US1** (Create Ride): 7 tasks - Core ride creation with validation and real-time broadcast
+- **US2** (Discover & Request): 12 tasks - Discovery, filtering, detail view, join request
+- **US3** (Manage Requests): 17 tasks - Request review, accept/decline/negotiate, booking creation
+- **US4** (Wallet & QR): 17 tasks - Wallet tracking with pending holds, QR generation/scanning, payment settlement, ride completion
+- **US5** (History & Invoices): 11 tasks - Ride history, PDF invoice generation with performance optimization
 
-```
-Parallel batch 1 (can start alongside US1):
-  → T045 app/(auth)/sign-up/page.tsx
-  → T046 lib/actions/auth.actions.ts (registerUser)
-  → T047 app/(auth)/sign-in/page.tsx
-  → T049 components/RideCard.tsx
-  → T050 components/NegotiationModal.tsx
+### Parallel Execution Estimate
 
-Sequential after batch 1:
-  → T048 app/(dashboard)/find-ride/page.tsx (depends on T049, T050)
-  → T051 lib/actions/request.actions.ts (createJoinRequest)
-  → T052 lib/actions/request.actions.ts (respondToRequest)
-  → T053 app/(dashboard)/dashboard/page.tsx
-```
+With 5 developers working in parallel on independent tasks:
+
+- **Phase 1**: ~1 hour (verification)
+- **Phase 2**: ~3-4 days (critical path - Banani + WebSocket + validation)
+- **Phase 3-4** (US1 + US2 in parallel): ~2-3 days
+- **Phase 5** (US3): ~2-3 days (depends on US2)
+- **Phase 6** (US4): ~3-4 days (depends on US3)
+- **Phase 7** (US5): ~2 days (depends on US4)
+- **Phase 8-10**: ~2-3 days (parallel with user stories)
+- **Phase 11**: ~1-2 days (polish)
+
+**Total Estimated Time**: ~15-20 working days with 5 developers (3-4 weeks)
+
+**MVP Only** (Phase 1-5 + basic Phase 8-10): ~10-12 working days
 
 ---
 
 ## Implementation Strategy
 
-### MVP First (User Stories 1 + 2 Only)
-
-1. Complete Phase 1: Setup
-2. Complete Phase 2: Foundational (CRITICAL)
-3. Complete Phase 3: User Story 1 (Create Ride)
-4. Complete Phase 4: User Story 2 (Find & Request Ride)
-5. **STOP and VALIDATE**: Two-user end-to-end flow (create ride → discover → request → accept)
-6. Deploy demo
-
 ### Incremental Delivery
 
-1. Setup + Foundational → Foundation ready
-2. US1 → creators can publish rides (MVP slice 1)
-3. US2 → passengers can discover + request (MVP slice 2 — full core loop)
-4. US3 → price negotiation (differentiator)
-5. US4 → wallet + QR payments (monetisation)
-6. US5 → history + invoices (records)
-7. Real-time wiring + polish → production-ready
+1. **Week 1**: Phase 1-2 (Setup + Foundation) - All developers
+2. **Week 2**: Phase 3-4 (US1 + US2) - Parallel implementation, MVP core loop complete
+3. **Week 3**: Phase 5-6 (US3 + US4) - Request management + wallet/QR payments
+4. **Week 4**: Phase 7 + Polish (US5 + finalization) - History, invoices, production readiness
+
+### Test-Driven Development
+
+For critical flows (booking, wallet, QR), write tests first:
+
+- Contract tests for API endpoints (Server Actions)
+- Integration tests for user journeys (ride creation → request → acceptance → booking)
+- Edge case tests (concurrent booking, insufficient funds, expired rides)
+
+### Quality Gates
+
+After each phase:
+
+1. ✅ All tasks complete and checked off
+2. ✅ Manual testing of new features
+3. ✅ Code review completed
+4. ✅ No blocking errors in console
+5. ✅ Responsive design verified at all breakpoints
+6. ✅ Accessibility checked (keyboard nav, screen reader)
 
 ---
 
-## Notes
+## Next Steps
 
-- **Never** allow a `JoinRequest` to be created on a ride the current user created (no self-joining)
-- **Concurrency**: `respondToRequest` (accept) MUST use a DB transaction to atomically decrement `availableSeats` and create the `Booking` to prevent overbooking (SC-004)
-- All server actions MUST call `verifySession()` as their first statement
-- Next.js 16: `params` in pages/layouts are Promises — always `await params` before destructuring
-- All dynamic GET route handlers need `export const dynamic = 'force-dynamic'`
-- Custom `server.ts` disables Automatic Static Optimization — acceptable tradeoff for Socket.io
-- [P] tasks = different files, no blocking dependency — safe to execute simultaneously
-- Commit after each phase checkpoint for clean rollback points
+1. **Review this tasks.md** with team and stakeholders
+2. **Assign tasks** to developers based on expertise (frontend/backend/full-stack)
+3. **Start with Phase 1** (verification) to confirm environment setup
+4. **Begin Phase 2** (foundational) - highest priority, blocks all user stories
+5. **Daily standups** to track progress and dependencies
+6. **Use GitHub Issues** or project board to track task completion
+
+**Ready to begin implementation!** 🚀
